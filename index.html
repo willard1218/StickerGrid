@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>H110 貼紙列印模板</title>
+<style>
+  :root{
+    --page-w: 210mm;
+    --page-h: 297mm;
+    --frame-w: 92mm;
+    --frame-h: 60mm;
+    --safe-inset: 2mm;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; background:#d9dde2; font-family:"Microsoft JhengHei","微軟正黑體",-apple-system,sans-serif; }
+
+  .toolbar{
+    position: sticky; top:0; z-index:100;
+    background:#2b2f36; color:#fff;
+    padding: 10px 20px 14px;
+    box-shadow:0 2px 6px rgba(0,0,0,.25);
+  }
+  .toolbar-top{ display:flex; align-items:flex-start; gap:16px; margin-bottom:10px; }
+  .toolbar h1{ font-size:14px; margin:0; font-weight:600; flex:1; line-height:1.5;}
+  .toolbar h1 span{ font-weight:400; font-size:11px; color:#b9c0cc; }
+  .toolbar button{
+    background:#4a8dff; color:#fff; border:none; padding:9px 16px;
+    border-radius:6px; font-size:13px; cursor:pointer; font-weight:600; white-space:nowrap;
+  }
+  .toolbar button.secondary{ background:#565d68; }
+  .toolbar button.ghost{ background:transparent; border:1px solid #6b7280; }
+  .toolbar button:hover{ filter:brightness(1.12); }
+
+  .controls-row{
+    display:flex; flex-wrap:wrap; gap:22px; align-items:flex-end;
+    background:#343a44; border-radius:8px; padding:10px 16px; margin-bottom:8px;
+  }
+  .ctrl-group{ display:flex; flex-direction:column; gap:4px; min-width:190px; }
+  .ctrl-group label{ font-size:11.5px; color:#c7cdd6; }
+  .ctrl-row{ display:flex; align-items:center; gap:8px; }
+  .ctrl-row input[type=range]{ flex:1; }
+  .ctrl-row input[type=number]{
+    width:56px; padding:4px 5px; border-radius:4px; border:1px solid #555;
+    background:#1f2329; color:#fff; font-size:12px;
+  }
+  .ctrl-row .unit{ font-size:11px; color:#9aa3af; }
+
+  .mode-toggle{ display:flex; gap:0; border-radius:6px; overflow:hidden; border:1px solid #6b7280; }
+  .mode-toggle button{
+    background:#3d434e; border:none; color:#c7cdd6; padding:8px 12px; font-size:12px; cursor:pointer; border-radius:0;
+  }
+  .mode-toggle button.active{ background:#4a8dff; color:#fff; font-weight:600; }
+
+  .warn{ font-size:11.5px; color:#ffb955; margin-top:2px; min-height:14px; }
+
+  .toast{
+    position:fixed; bottom:28px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:#20242b; color:#fff; padding:10px 18px; border-radius:8px; font-size:13px;
+    box-shadow:0 4px 14px rgba(0,0,0,.35); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    z-index:2000; max-width:80vw; text-align:center;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .page-wrap{ display:flex; justify-content:center; padding:24px 0 60px; position:relative; }
+  .page-wrap.dragover::after{
+    content:"放開滑鼠以批量上傳"; position:absolute; inset:24px; background:rgba(74,141,255,.15);
+    border:3px dashed #4a8dff; display:flex; align-items:center; justify-content:center;
+    font-size:22px; color:#2b5fcc; font-weight:700; z-index:50; pointer-events:none;
+  }
+
+  .page{ position:relative; width:var(--page-w); height:var(--page-h); background:#fff; box-shadow:0 0 12px rgba(0,0,0,.3); overflow:hidden; }
+
+  .frame{
+    position:absolute; width:var(--frame-w); height:var(--frame-h);
+    overflow:hidden; cursor:pointer; background:#f3f5f8;
+    border:1.2px dashed #00B0F0;
+  }
+  .frame .safe-guide{ position:absolute; inset:var(--safe-inset); border:1px dashed #999; pointer-events:none; z-index:3; }
+  .frame .img-bg, .frame .img-fg{
+    position:absolute; left:50%; top:50%; display:block; pointer-events:none;
+  }
+  .frame .img-bg{ filter: blur(9px) brightness(0.97); z-index:1; }
+  .frame .img-fg{ z-index:2; }
+
+  .frame .placeholder{
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    color:#7c8797; font-size:12px; text-align:center; line-height:1.6; padding:6px; pointer-events:none; z-index:4;
+  }
+  .frame .placeholder .icon{ font-size:22px; margin-bottom:4px; }
+  .frame:hover{ border-color:#ff8a00; }
+  .frame.drag-hover{ border-color:#4a8dff; border-width:2.5px; background:#e6f0ff; }
+  .frame input[type=file]{ display:none; }
+
+  .frame .edit-hint{
+    position:absolute; bottom:4px; left:0; right:0; text-align:center; z-index:6;
+    font-size:10.5px; color:#fff; background:rgba(0,0,0,.45); padding:2px 0; opacity:0; transition:opacity .15s; pointer-events:none;
+  }
+  .frame.has-img:hover .edit-hint{ opacity:1; }
+
+  .frame .btn-stack{ position:absolute; top:3px; right:3px; display:flex; gap:4px; z-index:7; }
+  .frame .icon-btn{
+    width:22px; height:22px; background:rgba(0,0,0,.55); color:#fff; border-radius:50%;
+    display:none; align-items:center; justify-content:center; font-size:13px; cursor:pointer;
+  }
+  .frame.has-img .icon-btn{ display:flex; }
+  .frame .icon-btn:hover{ background:rgba(0,0,0,.85); }
+
+  /* ---- crop editor modal ---- */
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:1000;
+    display:none; align-items:center; justify-content:center;
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal-box{ background:#20242b; border-radius:10px; padding:18px 20px; width:auto; max-width:90vw; color:#fff; }
+  .modal-box h2{ font-size:14px; margin:0 0 12px; font-weight:600; }
+  .crop-preview-wrap{
+    width:460px; height:300px; margin:0 auto; position:relative; overflow:hidden;
+    background:#111; border-radius:4px; touch-action:none; cursor:grab;
+  }
+  .crop-preview-wrap:active{ cursor:grabbing; }
+  .crop-preview-wrap .img-bg, .crop-preview-wrap .img-fg{ position:absolute; left:50%; top:50%; }
+  .crop-preview-wrap .img-bg{ filter: blur(9px) brightness(0.97); }
+  .crop-box{
+    position:absolute; border:2px solid #4a8dff; box-shadow:0 0 0 2000px rgba(0,0,0,.45);
+    cursor:move; touch-action:none; box-sizing:border-box;
+  }
+  .crop-box::before, .crop-box::after{
+    content:""; position:absolute; border:1px dashed rgba(255,255,255,.6); pointer-events:none;
+  }
+  .crop-box::before{ left:33.33%; right:33.33%; top:0; bottom:0; border-top:none; border-bottom:none; }
+  .crop-box::after{ top:33.33%; bottom:33.33%; left:0; right:0; border-left:none; border-right:none; }
+  .modal-controls{ margin-top:14px; display:flex; align-items:center; gap:10px; }
+  .modal-controls input[type=range]{ flex:1; }
+  .modal-controls .zoom-num{ font-size:12px; width:46px; text-align:right; color:#c7cdd6; }
+  .modal-actions{ margin-top:16px; display:flex; justify-content:space-between; gap:8px; }
+  .modal-actions .left-group, .modal-actions .right-group{ display:flex; gap:8px; }
+  .modal-actions button{
+    background:#3d434e; color:#fff; border:none; padding:8px 14px; border-radius:6px; font-size:12.5px; cursor:pointer;
+  }
+  .modal-actions button.primary{ background:#4a8dff; font-weight:600; }
+  .modal-actions button.danger{ background:#8a4a4a; }
+  .modal-actions button:hover{ filter:brightness(1.15); }
+  .modal-hint{ font-size:11px; color:#9aa3af; margin-top:6px; text-align:center; }
+
+  @media print{
+    .toolbar{ display:none; }
+    .modal-overlay{ display:none !important; }
+    .page-wrap{ padding:0; }
+    body{ background:#fff; }
+    .page{ box-shadow:none; margin:0; }
+    .frame{ border:none; background:transparent; }
+    .safe-guide{ display:none; }
+    .placeholder, .edit-hint{ display:none; }
+    .icon-btn{ display:none !important; }
+    @page{ size:A4; margin:0; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div class="toolbar-top">
+      <h1>H110 貼紙列印模板<br><span>點擊空框上傳圖片；點擊已上傳的圖片可縮放/拖曳調整裁切位置。設定好版面與圖片後按「列印」。</span></h1>
+      <button class="secondary" id="batchBtn">批量上傳 8 張</button>
+      <input type="file" id="batchInput" accept="image/*" multiple style="display:none">
+      <button class="ghost" id="clearBtn">清空全部</button>
+      <button id="printBtn">列印</button>
+    </div>
+
+    <div class="controls-row">
+      <div class="ctrl-group">
+        <label>格子間距（每格之間左右／上下間距，一致）</label>
+        <div class="ctrl-row">
+          <input type="range" id="sliderGap" min="0" max="30" step="0.5">
+          <input type="number" id="numGap" min="0" max="30" step="0.5">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <label>格子寬度（8格一起變動）</label>
+        <div class="ctrl-row">
+          <input type="range" id="sliderFrameW" min="20" max="180" step="0.5">
+          <input type="number" id="numFrameW" min="20" max="180" step="0.5">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <label>格子高度（8格一起變動）</label>
+        <div class="ctrl-row">
+          <input type="range" id="sliderFrameH" min="15" max="150" step="0.5">
+          <input type="number" id="numFrameH" min="15" max="150" step="0.5">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <label>圖片填滿方式</label>
+        <div class="mode-toggle">
+          <button id="modeCoverBtn" class="active">裁切填滿</button>
+          <button id="modeContainBtn">留白延伸</button>
+        </div>
+      </div>
+    </div>
+    <div class="warn" id="warnMsg"></div>
+  </div>
+
+  <div class="page-wrap" id="pageWrap">
+    <div class="page" id="page"></div>
+  </div>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-box">
+      <h2>調整圖片裁切 / 縮放</h2>
+      <div class="crop-preview-wrap" id="cropPreview"></div>
+      <div class="modal-controls">
+        <span style="font-size:12px;color:#c7cdd6;">縮放</span>
+        <input type="range" id="modalZoomSlider" min="1" max="4" step="0.02" value="1">
+        <span class="zoom-num" id="modalZoomNum">100%</span>
+      </div>
+      <div class="modal-hint">拖曳藍色裁切框可移動位置；用縮放拉桿決定裁切框大小（框內範圍才會印出來）</div>
+      <div class="modal-actions">
+        <div class="left-group">
+          <button id="modalRotateBtn">⟳ 旋轉</button>
+          <button id="modalResetBtn">重置</button>
+          <button id="modalReplaceBtn">更換圖片</button>
+        </div>
+        <div class="right-group">
+          <button class="danger" id="modalCancelBtn">取消</button>
+          <button class="primary" id="modalDoneBtn">完成</button>
+        </div>
+      </div>
+      <input type="file" id="modalFileInput" accept="image/*" style="display:none">
+    </div>
+  </div>
+
+<script>
+/* ===================== 常數 ===================== */
+const N = 8;
+const FRAME_W_MM = 92;
+const FRAME_H_MM = 60;
+const PAGE_W_MM = 210;
+const PAGE_H_MM = 297;
+
+/* ===================== 狀態 ===================== */
+/* =====================================================
+   在這裡統一修改所有拉桿的「預設值」
+   （日後要改預設值，只需要改這個區塊，其他地方不用動）
+   ===================================================== */
+const DEFAULTS = {
+  gap: 10,         // 格子間距 (mm)
+  frameW: 85.6,    // 格子寬度 (mm)
+  frameH: 54,      // 格子高度 (mm)
+  fillMode: 'cover' // 'cover' = 裁切填滿, 'contain' = 留白延伸
+};
+
+const layout = {
+  gap: DEFAULTS.gap,
+  frameW: DEFAULTS.frameW,
+  frameH: DEFAULTS.frameH
+};
+let fillMode = DEFAULTS.fillMode;
+
+const FRAMES = [];
+for (let i = 0; i < N; i++) {
+  FRAMES.push({
+    src: null,
+    natural: { w: 0, h: 0 },
+    rotation: 0,
+    cropZoom: 1,   // 1 = 最大可選裁切框（最鬆），數字越大裁切框越小（放得越大）
+    cropCx: 0.5,   // 裁切框中心 x（相對於旋轉後圖片可視寬度的比例 0~1）
+    cropCy: 0.5,   // 裁切框中心 y
+    el: null, imgFg: null, imgBg: null, placeholder: null, inputEl: null
+  });
+}
+
+let modalIdx = -1;
+let modalSnapshot = null;
+
+/* ===================== 建立 8 個框框 DOM ===================== */
+const page = document.getElementById('page');
+for (let i = 0; i < N; i++) {
+  const st = FRAMES[i];
+  const frame = document.createElement('div');
+  frame.className = 'frame';
+  frame.dataset.idx = i;
+
+  const bg = document.createElement('img');
+  bg.className = 'img-bg';
+  bg.style.display = 'none';
+  const fg = document.createElement('img');
+  fg.className = 'img-fg';
+  fg.style.display = 'none';
+
+  const placeholder = document.createElement('div');
+  placeholder.className = 'placeholder';
+  placeholder.innerHTML = `<div class="icon">＋</div>點擊上傳圖片<br>#${i + 1}`;
+
+  const guide = document.createElement('div');
+  guide.className = 'safe-guide';
+
+  const hint = document.createElement('div');
+  hint.className = 'edit-hint';
+  hint.textContent = '點擊調整裁切／縮放';
+
+  const btnStack = document.createElement('div');
+  btnStack.className = 'btn-stack';
+  const rotateBtn = document.createElement('div');
+  rotateBtn.className = 'icon-btn';
+  rotateBtn.innerHTML = '⟳';
+  rotateBtn.title = '旋轉90度';
+  const removeBtn = document.createElement('div');
+  removeBtn.className = 'icon-btn';
+  removeBtn.innerHTML = '✕';
+  removeBtn.title = '移除圖片';
+  btnStack.appendChild(rotateBtn);
+  btnStack.appendChild(removeBtn);
+
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+
+  frame.appendChild(bg);
+  frame.appendChild(fg);
+  frame.appendChild(placeholder);
+  frame.appendChild(guide);
+  frame.appendChild(hint);
+  frame.appendChild(btnStack);
+  frame.appendChild(input);
+  page.appendChild(frame);
+
+  st.el = frame; st.imgFg = fg; st.imgBg = bg; st.placeholder = placeholder; st.inputEl = input;
+
+  frame.addEventListener('click', (e) => {
+    if (e.target === rotateBtn || e.target === removeBtn) return;
+    if (st.src) openCropEditor(i);
+    else input.click();
+  });
+
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (file) loadImageIntoFrame(i, file);
+  });
+
+  rotateBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    st.rotation = (st.rotation + 90) % 360;
+    st.cropCx = 0.5; st.cropCy = 0.5;
+    renderFrame(i);
+  });
+
+  removeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetFrameState(i);
+    renderFrame(i);
+  });
+
+  /* 拖曳圖片直接放到這一格：拖到哪一格就從那一格開始依序填入 */
+  ['dragenter', 'dragover'].forEach(evt =>
+    frame.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      frame.classList.add('drag-hover');
+    })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    frame.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      frame.classList.remove('drag-hover');
+    })
+  );
+  frame.addEventListener('drop', (e) => {
+    const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+    if (files.length) assignBatchFrom(i, files);
+  });
+}
+
+/* ===================== 版面（留白／間距）計算 ===================== */
+function layoutFrames() {
+  const { gap, frameW, frameH } = layout;
+  document.documentElement.style.setProperty('--frame-w', frameW + 'mm');
+  document.documentElement.style.setProperty('--frame-h', frameH + 'mm');
+
+  // 8格永遠整體置中於 A4 頁面（水平＋垂直），不論格子尺寸/間距怎麼調整
+  const totalW = 2 * frameW + gap;
+  const totalH = 4 * frameH + 3 * gap;
+  const leftEdge = (PAGE_W_MM - totalW) / 2;
+  const topEdge = (PAGE_H_MM - totalH) / 2;
+
+  const colX = [leftEdge, leftEdge + frameW + gap];
+  const rowY = [
+    topEdge,
+    topEdge + (frameH + gap),
+    topEdge + 2 * (frameH + gap),
+    topEdge + 3 * (frameH + gap)
+  ];
+  for (let i = 0; i < N; i++) {
+    const col = i % 2, row = Math.floor(i / 2);
+    FRAMES[i].el.style.left = colX[col] + 'mm';
+    FRAMES[i].el.style.top = rowY[row] + 'mm';
+  }
+
+  const warn = document.getElementById('warnMsg');
+  if (leftEdge < 0 || topEdge < 0) {
+    warn.textContent = `⚠ 8格加起來已超出 A4 範圍（寬 ${totalW.toFixed(1)}mm / 高 ${totalH.toFixed(1)}mm，A4為 210 x 297mm），請調小格子尺寸或間距。`;
+  } else {
+    warn.textContent = `8格已自動置中。目前留白：左右 ${leftEdge.toFixed(1)}mm ／ 上下 ${topEdge.toFixed(1)}mm（A4為210 x 297mm）`;
+  }
+
+  for (let i = 0; i < N; i++) renderFrame(i);
+  if (modalIdx >= 0) { sizeModalPreview(); renderModalPreview(); }
+}
+
+function bindSlider(sliderId, numId, key) {
+  const slider = document.getElementById(sliderId);
+  const num = document.getElementById(numId);
+  slider.value = layout[key];
+  num.value = layout[key];
+  slider.addEventListener('input', () => {
+    layout[key] = parseFloat(slider.value);
+    num.value = layout[key];
+    layoutFrames();
+  });
+  num.addEventListener('input', () => {
+    let v = parseFloat(num.value);
+    if (isNaN(v)) return;
+    v = Math.max(parseFloat(slider.min), Math.min(parseFloat(slider.max), v));
+    layout[key] = v;
+    slider.value = v;
+    layoutFrames();
+  });
+}
+bindSlider('sliderGap', 'numGap', 'gap');
+bindSlider('sliderFrameW', 'numFrameW', 'frameW');
+bindSlider('sliderFrameH', 'numFrameH', 'frameH');
+layoutFrames();
+
+/* ===================== 圖片填滿方式切換 ===================== */
+const modeCoverBtn = document.getElementById('modeCoverBtn');
+const modeContainBtn = document.getElementById('modeContainBtn');
+modeCoverBtn.addEventListener('click', () => setFillMode('cover'));
+modeContainBtn.addEventListener('click', () => setFillMode('contain'));
+function setFillMode(mode) {
+  fillMode = mode;
+  modeCoverBtn.classList.toggle('active', mode === 'cover');
+  modeContainBtn.classList.toggle('active', mode === 'contain');
+  for (let i = 0; i < N; i++) renderFrame(i);
+  if (modalIdx >= 0) { updateModeUI(); renderModalPreview(); }
+}
+setFillMode(DEFAULTS.fillMode);
+
+/* 判斷圖片方向跟目前格子方向是否一致，不一致就自動轉90度 */
+function autoRotationFor(natural) {
+  if (!natural.w || !natural.h) return 0;
+  const imgLandscape = natural.w >= natural.h;
+  const frameLandscape = layout.frameW >= layout.frameH;
+  return imgLandscape !== frameLandscape ? 90 : 0;
+}
+
+/* ===================== 圖片載入 ===================== */
+function loadImageIntoFrame(idx, file) {
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const dataUrl = ev.target.result;
+    const img = new Image();
+    img.onload = () => {
+      const st = FRAMES[idx];
+      st.src = dataUrl;
+      st.natural = { w: img.naturalWidth, h: img.naturalHeight };
+      st.rotation = autoRotationFor(st.natural);
+      st.cropZoom = 1; st.cropCx = 0.5; st.cropCy = 0.5;
+      st.imgFg.src = dataUrl;
+      st.imgBg.src = dataUrl;
+      st.el.classList.add('has-img');
+      st.placeholder.style.display = 'none';
+      renderFrame(idx);
+    };
+    img.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetFrameState(idx) {
+  const st = FRAMES[idx];
+  st.src = null; st.natural = { w: 0, h: 0 };
+  st.rotation = 0; st.cropZoom = 1; st.cropCx = 0.5; st.cropCy = 0.5;
+  st.el.classList.remove('has-img');
+  st.placeholder.style.display = 'flex';
+  st.imgFg.style.display = 'none';
+  st.imgBg.style.display = 'none';
+  st.inputEl.value = '';
+}
+
+/* ===================== 核心：裁切框幾何計算 ===================== */
+// 計算「裁切框」在旋轉後可視圖片上的大小與位置（皆為 0~1 的比例）
+function computeCropGeometry(natural, rotation, cropZoom, cropCx, cropCy) {
+  const swap = (rotation % 180) !== 0;
+  const Wv = swap ? natural.h : natural.w; // 可視寬（旋轉後）
+  const Hv = swap ? natural.w : natural.h; // 可視高（旋轉後）
+  if (!Wv || !Hv) return { Wv: 1, Hv: 1, wFrac: 1, hFrac: 1, cx: 0.5, cy: 0.5, swap };
+  const Rv = Wv / Hv;
+  const Rt = layout.frameW / layout.frameH;
+  let wFracMax, hFracMax;
+  if (Rv >= Rt) { hFracMax = 1; wFracMax = Rt / Rv; }
+  else { wFracMax = 1; hFracMax = Rv / Rt; }
+  const z = Math.max(1, cropZoom);
+  const wFrac = wFracMax / z;
+  const hFrac = hFracMax / z;
+  const cx = Math.max(wFrac / 2, Math.min(1 - wFrac / 2, cropCx));
+  const cy = Math.max(hFrac / 2, Math.min(1 - hFrac / 2, cropCy));
+  return { Wv, Hv, wFrac, hFrac, cx, cy, swap, wFracMax, hFracMax };
+}
+
+function applyToElement(container, imgFg, imgBg, st) {
+  if (!st.src) { imgFg.style.display = 'none'; imgBg.style.display = 'none'; return; }
+  const Wc = container.clientWidth, Hc = container.clientHeight;
+  if (!Wc || !Hc) return;
+
+  if (fillMode === 'cover') {
+    const g = computeCropGeometry(st.natural, st.rotation, st.cropZoom, st.cropCx, st.cropCy);
+    st.cropCx = g.cx; st.cropCy = g.cy; // 寫回夾限後的值
+    const Dw = 1 / g.wFrac, Dh = 1 / g.hFrac;
+    const dispWpx = Wc * Dw, dispHpx = Hc * Dh;
+    const w0 = g.swap ? dispHpx : dispWpx;
+    const h0 = g.swap ? dispWpx : dispHpx;
+    const panXpx = (0.5 - g.cx) * dispWpx;
+    const panYpx = (0.5 - g.cy) * dispHpx;
+    imgFg.style.display = 'block';
+    imgFg.style.width = w0 + 'px';
+    imgFg.style.height = h0 + 'px';
+    imgFg.style.transform = `translate(-50%,-50%) translate(${panXpx}px, ${panYpx}px) rotate(${st.rotation}deg)`;
+    imgBg.style.display = 'none';
+  } else {
+    // 留白延伸模式：完整顯示圖片（不裁切），空白處用模糊延伸背景填滿
+    const swap = (st.rotation % 180) !== 0;
+    const iw = swap ? st.natural.h : st.natural.w;
+    const ih = swap ? st.natural.w : st.natural.h;
+    const scale = Math.min(layout.frameW / iw, layout.frameH / ih);
+    const dispWpx = Wc * ((iw * scale) / layout.frameW);
+    const dispHpx = Hc * ((ih * scale) / layout.frameH);
+    const w0 = swap ? dispHpx : dispWpx;
+    const h0 = swap ? dispWpx : dispHpx;
+    imgFg.style.display = 'block';
+    imgFg.style.width = w0 + 'px';
+    imgFg.style.height = h0 + 'px';
+    imgFg.style.transform = `translate(-50%,-50%) rotate(${st.rotation}deg)`;
+
+    const bscale = Math.max(layout.frameW / iw, layout.frameH / ih) * 1.18;
+    const bw = Wc * ((iw * bscale) / layout.frameW);
+    const bh = Hc * ((ih * bscale) / layout.frameH);
+    const bw0 = swap ? bh : bw, bh0 = swap ? bw : bh;
+    imgBg.style.display = 'block';
+    imgBg.style.width = bw0 + 'px';
+    imgBg.style.height = bh0 + 'px';
+    imgBg.style.transform = `translate(-50%,-50%) rotate(${st.rotation}deg)`;
+  }
+}
+
+function renderFrame(idx) {
+  const st = FRAMES[idx];
+  applyToElement(st.el, st.imgFg, st.imgBg, st);
+}
+
+/* ===================== 批量上傳 ===================== */
+const batchBtn = document.getElementById('batchBtn');
+const batchInput = document.getElementById('batchInput');
+batchBtn.addEventListener('click', () => batchInput.click());
+batchInput.addEventListener('change', () => {
+  assignBatchFrom(0, batchInput.files);
+  batchInput.value = '';
+});
+
+const pageWrap = document.getElementById('pageWrap');
+['dragenter', 'dragover'].forEach(evt =>
+  pageWrap.addEventListener(evt, (e) => { e.preventDefault(); pageWrap.classList.add('dragover'); })
+);
+['dragleave', 'drop'].forEach(evt =>
+  pageWrap.addEventListener(evt, (e) => { e.preventDefault(); pageWrap.classList.remove('dragover'); })
+);
+pageWrap.addEventListener('drop', (e) => {
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+  if (files.length) assignToEmptySlots(files);
+});
+
+function assignBatchFrom(startIdx, fileList) {
+  const files = Array.from(fileList).slice(0, N - startIdx);
+  files.forEach((file, offset) => loadImageIntoFrame(startIdx + offset, file));
+}
+
+// 拖到頁面空白處（沒有對準特定格子）：自動依序填入「目前還空著」的格子，不用對準
+function assignToEmptySlots(fileList) {
+  const emptyIdx = [];
+  for (let i = 0; i < N; i++) if (!FRAMES[i].src) emptyIdx.push(i);
+  if (emptyIdx.length === 0) {
+    showToast('8格都滿了，請先清空或針對單一格拖曳來換圖');
+    return;
+  }
+  const files = Array.from(fileList).slice(0, emptyIdx.length);
+  files.forEach((file, k) => loadImageIntoFrame(emptyIdx[k], file));
+  if (fileList.length > emptyIdx.length) {
+    showToast(`空格只夠放 ${emptyIdx.length} 張，其餘 ${fileList.length - emptyIdx.length} 張未上傳`);
+  }
+}
+
+let toastEl = null, toastTimer = null;
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+/* ===================== 清空全部 / 列印 ===================== */
+document.getElementById('clearBtn').addEventListener('click', () => {
+  for (let i = 0; i < N; i++) resetFrameState(i);
+});
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+/* ===================== Crop 編輯視窗 ===================== */
+const modalOverlay = document.getElementById('modalOverlay');
+const cropPreview = document.getElementById('cropPreview');
+const modalZoomSlider = document.getElementById('modalZoomSlider');
+const modalZoomNum = document.getElementById('modalZoomNum');
+const modalFileInput = document.getElementById('modalFileInput');
+const modalHint = document.querySelector('.modal-hint');
+
+const modalBg = document.createElement('img');
+modalBg.className = 'img-bg';
+modalBg.style.display = 'none';
+const modalFg = document.createElement('img');
+modalFg.className = 'img-fg';
+modalFg.style.display = 'none';
+const cropBox = document.createElement('div');
+cropBox.className = 'crop-box';
+cropBox.style.display = 'none';
+cropPreview.appendChild(modalBg);
+cropPreview.appendChild(modalFg);
+cropPreview.appendChild(cropBox);
+
+// 編輯視窗固定的預覽區大小（圖片會以「完整顯示、不裁切」的方式塞進這個區塊）
+const MODAL_PREVIEW_W = 480, MODAL_PREVIEW_H = 320;
+
+function sizeModalPreview() {
+  cropPreview.style.width = MODAL_PREVIEW_W + 'px';
+  cropPreview.style.height = MODAL_PREVIEW_H + 'px';
+}
+
+function openCropEditor(idx) {
+  modalIdx = idx;
+  const st = FRAMES[idx];
+  modalSnapshot = JSON.parse(JSON.stringify({
+    rotation: st.rotation, cropZoom: st.cropZoom, cropCx: st.cropCx, cropCy: st.cropCy
+  }));
+  modalBg.src = st.src; modalFg.src = st.src;
+  modalZoomSlider.value = st.cropZoom;
+  modalZoomNum.textContent = Math.round(st.cropZoom * 100) + '%';
+  sizeModalPreview();
+  modalOverlay.classList.add('open');
+  updateModeUI();
+  renderModalPreview();
+}
+function closeModal() {
+  modalOverlay.classList.remove('open');
+  modalIdx = -1;
+}
+function updateModeUI() {
+  const disabled = fillMode !== 'cover';
+  modalZoomSlider.disabled = disabled;
+  cropBox.style.pointerEvents = disabled ? 'none' : 'auto';
+  modalHint.textContent = disabled
+    ? '目前是「留白延伸」模式：會完整顯示整張圖片，不需要裁切'
+    : '拖曳藍色裁切框可移動位置；用縮放拉桿決定裁切框大小（框內範圍才會印出來）';
+}
+
+// 顯示：整張圖片以「完整可見、不裁切」的方式置中顯示在編輯區
+function renderModalPreview() {
+  if (modalIdx < 0) return;
+  const st = FRAMES[modalIdx];
+  const swap = (st.rotation % 180) !== 0;
+  const Wv = swap ? st.natural.h : st.natural.w;
+  const Hv = swap ? st.natural.w : st.natural.h;
+  const containScale = Math.min(MODAL_PREVIEW_W / Wv, MODAL_PREVIEW_H / Hv);
+  const dispWv = Wv * containScale, dispHv = Hv * containScale;
+  const w0 = swap ? dispHv : dispWv, h0 = swap ? dispWv : dispHv;
+
+  modalBg.style.display = 'none';
+  modalFg.style.display = 'block';
+  modalFg.style.width = w0 + 'px';
+  modalFg.style.height = h0 + 'px';
+  modalFg.style.transform = `translate(-50%,-50%) rotate(${st.rotation}deg)`;
+
+  if (fillMode === 'cover') {
+    const g = computeCropGeometry(st.natural, st.rotation, st.cropZoom, st.cropCx, st.cropCy);
+    st.cropCx = g.cx; st.cropCy = g.cy;
+    const boxW = g.wFrac * dispWv, boxH = g.hFrac * dispHv;
+    const offX = (g.cx - 0.5) * dispWv, offY = (g.cy - 0.5) * dispHv;
+    cropBox.style.display = 'block';
+    cropBox.style.width = boxW + 'px';
+    cropBox.style.height = boxH + 'px';
+    cropBox.style.left = '50%';
+    cropBox.style.top = '50%';
+    cropBox.style.transform = `translate(-50%,-50%) translate(${offX}px, ${offY}px)`;
+  } else {
+    cropBox.style.display = 'none';
+  }
+}
+
+function syncModalAndFrame() {
+  renderModalPreview();
+  if (modalIdx >= 0) renderFrame(modalIdx);
+}
+
+modalZoomSlider.addEventListener('input', () => {
+  if (modalIdx < 0) return;
+  const st = FRAMES[modalIdx];
+  st.cropZoom = parseFloat(modalZoomSlider.value);
+  modalZoomNum.textContent = Math.round(st.cropZoom * 100) + '%';
+  syncModalAndFrame();
+});
+
+document.getElementById('modalRotateBtn').addEventListener('click', () => {
+  if (modalIdx < 0) return;
+  const st = FRAMES[modalIdx];
+  st.rotation = (st.rotation + 90) % 360;
+  st.cropCx = 0.5; st.cropCy = 0.5;
+  syncModalAndFrame();
+});
+document.getElementById('modalResetBtn').addEventListener('click', () => {
+  if (modalIdx < 0) return;
+  const st = FRAMES[modalIdx];
+  st.cropZoom = 1; st.cropCx = 0.5; st.cropCy = 0.5;
+  modalZoomSlider.value = 1; modalZoomNum.textContent = '100%';
+  syncModalAndFrame();
+});
+document.getElementById('modalReplaceBtn').addEventListener('click', () => modalFileInput.click());
+modalFileInput.addEventListener('change', () => {
+  const file = modalFileInput.files[0];
+  if (file && modalIdx >= 0) {
+    loadImageIntoFrameThenRefreshModal(modalIdx, file);
+  }
+  modalFileInput.value = '';
+});
+function loadImageIntoFrameThenRefreshModal(idx, file) {
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const dataUrl = ev.target.result;
+    const img = new Image();
+    img.onload = () => {
+      const st = FRAMES[idx];
+      st.src = dataUrl;
+      st.natural = { w: img.naturalWidth, h: img.naturalHeight };
+      st.rotation = autoRotationFor(st.natural);
+      st.cropZoom = 1; st.cropCx = 0.5; st.cropCy = 0.5;
+      st.imgFg.src = dataUrl; st.imgBg.src = dataUrl;
+      st.el.classList.add('has-img');
+      st.placeholder.style.display = 'none';
+      modalBg.src = dataUrl; modalFg.src = dataUrl;
+      modalZoomSlider.value = 1; modalZoomNum.textContent = '100%';
+      syncModalAndFrame();
+    };
+    img.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
+}
+document.getElementById('modalCancelBtn').addEventListener('click', () => {
+  if (modalIdx >= 0 && modalSnapshot) {
+    const st = FRAMES[modalIdx];
+    st.rotation = modalSnapshot.rotation; st.cropZoom = modalSnapshot.cropZoom;
+    st.cropCx = modalSnapshot.cropCx; st.cropCy = modalSnapshot.cropCy;
+    renderFrame(modalIdx);
+  }
+  closeModal();
+});
+document.getElementById('modalDoneBtn').addEventListener('click', () => closeModal());
+
+/* 拖曳裁切框移動位置（比例是相對於「可視圖片顯示尺寸」，跟容器大小無關，跨編輯區/實際格子皆一致） */
+let dragging = false, dragStartX = 0, dragStartY = 0, startCx = 0.5, startCy = 0.5;
+cropBox.addEventListener('pointerdown', (e) => {
+  if (modalIdx < 0 || fillMode !== 'cover') return;
+  dragging = true;
+  dragStartX = e.clientX; dragStartY = e.clientY;
+  const st = FRAMES[modalIdx];
+  startCx = st.cropCx; startCy = st.cropCy;
+  cropBox.setPointerCapture(e.pointerId);
+});
+cropBox.addEventListener('pointermove', (e) => {
+  if (!dragging || modalIdx < 0) return;
+  const st = FRAMES[modalIdx];
+  const swap = (st.rotation % 180) !== 0;
+  const Wv = swap ? st.natural.h : st.natural.w;
+  const Hv = swap ? st.natural.w : st.natural.h;
+  const containScale = Math.min(MODAL_PREVIEW_W / Wv, MODAL_PREVIEW_H / Hv);
+  const dispWv = Wv * containScale, dispHv = Hv * containScale;
+  const dx = (e.clientX - dragStartX) / dispWv;
+  const dy = (e.clientY - dragStartY) / dispHv;
+  st.cropCx = startCx + dx;
+  st.cropCy = startCy + dy;
+  syncModalAndFrame();
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(evt =>
+  cropBox.addEventListener(evt, () => { dragging = false; })
+);
+</script>
+
+</body>
+</html>
