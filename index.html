@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" style="--frame-w: 85.6mm; --frame-h: 54mm;">
 <head>
 <meta charset="UTF-8">
 <title>H110 貼紙列印模板</title>
@@ -9,7 +9,7 @@
     --page-h: 297mm;
     --frame-w: 92mm;
     --frame-h: 60mm;
-    --safe-inset: 2mm;
+    --bleed-x: 0.5mm; --bleed-y: 0.5mm;  /* 由 layoutFrames() 依 adjust.bleed × 縮放補償覆寫 */
   }
   *{ box-sizing: border-box; }
   html,body{ margin:0; background:#d9dde2; font-family:"Microsoft JhengHei","微軟正黑體",-apple-system,sans-serif; }
@@ -44,6 +44,9 @@
     background:#1f2329; color:#fff; font-size:12px;
   }
   .ctrl-row .unit{ font-size:11px; color:#9aa3af; }
+  .adjust-row{ background:#2f3a44; border:1px solid #46586a; margin-top:8px; }
+  .ctrl-group.narrow{ min-width:150px; }
+  .hint-inline{ font-size:11px; color:#9aa3af; line-height:1.5; }
 
   .mode-toggle{ display:flex; gap:0; border-radius:6px; overflow:hidden; border:1px solid #6b7280; }
   .mode-toggle button{
@@ -69,13 +72,37 @@
   }
 
   .page{ position:relative; width:var(--page-w); height:var(--page-h); background:#fff; box-shadow:0 0 12px rgba(0,0,0,.3); overflow:hidden; }
+  /* 方向標記：印在紙的左上角留白處（模切後留在底紙上，不影響成品）。
+     校準位移時把紙照這個標記擺正，UI 的左右上下就等於紙的左右上下。 */
+  .orient-mark{ position:absolute; left:4mm; top:4mm; font-size:3mm; color:#c8c8c8; z-index:0; white-space:nowrap; }
 
+  /* 校準尺：兩端有 T 形端點的精確標線，用實體尺量它就能算出印表機的縮放率。
+     它跟內容套用同一組縮放補償，所以補償正確時量起來就剛好是標稱長度。 */
+  .ruler{ position:absolute; display:none; z-index:20; background:#000; }
+  .page.show-ruler .ruler{ display:block; }
+  .ruler::before, .ruler::after{ content:""; position:absolute; background:#000; }
+  .ruler-h{ height:0.3mm; }
+  .ruler-h::before, .ruler-h::after{ width:0.3mm; height:4mm; top:-2mm; }
+  .ruler-h::before{ left:0; }
+  .ruler-h::after{ right:0; }
+  .ruler-v{ width:0.3mm; }
+  .ruler-v::before, .ruler-v::after{ height:0.3mm; width:4mm; left:-2mm; }
+  .ruler-v::before{ top:0; }
+  .ruler-v::after{ bottom:0; }
+  .ruler-label{ position:absolute; font-size:2.6mm; color:#000; white-space:nowrap; }
+  .ruler-h .ruler-label{ left:50%; transform:translateX(-50%); top:2.5mm; }
+  .ruler-v .ruler-label{ top:50%; left:2.5mm; transform:translateY(-50%); }
+
+  /* 注意：這裡用 outline 而非 border。border 會縮小 padding box，而 overflow:hidden
+     是以 padding box 裁切，會造成螢幕與列印的裁切範圍不一致（列印時 border 被移除）。
+     outline 不佔空間，螢幕與列印完全一致。 */
   .frame{
     position:absolute; width:var(--frame-w); height:var(--frame-h);
     overflow:hidden; cursor:pointer; background:#f3f5f8;
-    border:1.2px dashed #00B0F0;
+    outline:1.2px dashed #00B0F0;
   }
-  .frame .safe-guide{ position:absolute; inset:var(--safe-inset); border:1px dashed #999; pointer-events:none; z-index:3; }
+  /* 模切參考線：這條線以外（＝出血區）會在模切時被裁掉 */
+  .frame .safe-guide{ position:absolute; inset:var(--bleed-y) var(--bleed-x); border:1px dashed #999; pointer-events:none; z-index:3; }
   .frame .img-bg, .frame .img-fg{
     position:absolute; left:50%; top:50%; display:block; pointer-events:none;
   }
@@ -87,8 +114,8 @@
     color:#7c8797; font-size:12px; text-align:center; line-height:1.6; padding:6px; pointer-events:none; z-index:4;
   }
   .frame .placeholder .icon{ font-size:22px; margin-bottom:4px; }
-  .frame:hover{ border-color:#ff8a00; }
-  .frame.drag-hover{ border-color:#4a8dff; border-width:2.5px; background:#e6f0ff; }
+  .frame:hover{ outline-color:#ff8a00; }
+  .frame.drag-hover{ outline-color:#4a8dff; outline-width:2.5px; background:#e6f0ff; }
   .frame input[type=file]{ display:none; }
 
   .frame .edit-hint{
@@ -129,6 +156,8 @@
   }
   .crop-box::before{ left:33.33%; right:33.33%; top:0; bottom:0; border-top:none; border-bottom:none; }
   .crop-box::after{ top:33.33%; bottom:33.33%; left:0; right:0; border-left:none; border-right:none; }
+  /* 裁切框＝含出血的印出範圍；這條線標出模切位置，線外會被裁掉 */
+  .crop-box .cut-guide{ position:absolute; border:1px dashed rgba(255,120,0,.95); pointer-events:none; }
   .modal-controls{ margin-top:14px; display:flex; align-items:center; gap:10px; }
   .modal-controls input[type=range]{ flex:1; }
   .modal-controls .zoom-num{ font-size:12px; width:46px; text-align:right; color:#c7cdd6; }
@@ -143,12 +172,17 @@
   .modal-hint{ font-size:11px; color:#9aa3af; margin-top:6px; text-align:center; }
 
   @media print{
+    /* .page 高度剛好等於 A4 頁高，外層只要多出零點幾 px 就會溢出成第二頁空白頁。
+       把 html/body/page-wrap 全部鎖成 210×297mm 並 overflow:hidden，確保只印一頁。 */
+    html, body{ width:210mm; height:297mm; margin:0; padding:0; overflow:hidden; }
+    .page-wrap{ display:block; padding:0; margin:0; width:210mm; height:297mm; overflow:hidden; }
+    .page{ box-shadow:none; margin:0; width:210mm; height:297mm; overflow:hidden; break-inside:avoid; page-break-inside:avoid; }
+    .page-wrap.dragover::after{ display:none !important; }
+    .toast{ display:none !important; }
     .toolbar{ display:none; }
     .modal-overlay{ display:none !important; }
-    .page-wrap{ padding:0; }
     body{ background:#fff; }
-    .page{ box-shadow:none; margin:0; }
-    .frame{ border:none; background:transparent; }
+    .frame{ outline:none; background:transparent; }
     .safe-guide{ display:none; }
     .placeholder, .edit-hint{ display:none; }
     .icon-btn{ display:none !important; }
@@ -160,9 +194,9 @@
 
   <div class="toolbar">
     <div class="toolbar-top">
-      <h1>H110 貼紙列印模板<br><span>點擊空框上傳圖片；點擊已上傳的圖片可縮放/拖曳調整裁切位置。設定好版面與圖片後按「列印」。</span></h1>
+      <h1>H110 貼紙列印模板<br><span>點擊空框上傳圖片；點擊已上傳的圖片可縮放/拖曳調整裁切位置。設定好版面與圖片後按「列印」。<br>⚠ 列印時請將「邊界」設為<b>無 / None</b>、縮放 <b>100%</b>（不要用「符合頁面大小」）。灰色虛線＝模切線，線外是出血、會被裁掉。紙的左上角會印「↖ 左上」標記，校準位移時照它擺正紙張。</span></h1>
       <button class="secondary" id="batchBtn">批量上傳 8 張</button>
-      <input type="file" id="batchInput" accept="image/*" multiple style="display:none">
+      <input type="file" id="batchInput" accept="image/*" multiple="" style="display:none">
       <button class="ghost" id="clearBtn">清空全部</button>
       <button id="printBtn">列印</button>
     </div>
@@ -200,17 +234,82 @@
         </div>
       </div>
     </div>
-    <div class="warn" id="warnMsg"></div>
+
+    <div class="controls-row adjust-row">
+      <div class="ctrl-group narrow">
+        <label>出血（往模切線外多印，四邊）</label>
+        <div class="ctrl-row">
+          <input type="number" id="numBleed" min="0" max="3" step="0.1">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group narrow">
+        <label>水平位移（負值＝整體往左）</label>
+        <div class="ctrl-row">
+          <input type="number" id="numOffsetX" min="-5" max="5" step="0.05">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group narrow">
+        <label>垂直位移（負值＝整體往上）</label>
+        <div class="ctrl-row">
+          <input type="number" id="numOffsetY" min="-5" max="5" step="0.05">
+          <span class="unit">mm</span>
+        </div>
+      </div>
+      <div class="ctrl-group narrow">
+        <label>水平縮放補償</label>
+        <div class="ctrl-row">
+          <input type="number" id="numScaleX" min="90" max="110" step="0.1">
+          <span class="unit">%</span>
+        </div>
+      </div>
+      <div class="ctrl-group narrow">
+        <label>垂直縮放補償</label>
+        <div class="ctrl-row">
+          <input type="number" id="numScaleY" min="90" max="110" step="0.1">
+          <span class="unit">%</span>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-row" style="margin-top:14px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="chkRuler"> 印校準尺
+          </label>
+          <button class="ghost" id="resetAdjustBtn">重置微調</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-row adjust-row">
+      <div class="ctrl-group" style="min-width:100%">
+        <label style="color:#8fd0ff;font-weight:600">⇩ 自動校正：印一張後撕下貼紙，量底紙上「圖片超出貼紙」的寬度填進來，按套用即可</label>
+        <div class="ctrl-row" style="flex-wrap:wrap;gap:10px">
+          <select id="measureMode" style="padding:5px;border-radius:4px;background:#1f2329;color:#fff;border:1px solid #555;font-size:12px">
+            <option value="single">量一張（每格偏移都一樣時用這個）</option>
+            <option value="diag">量對角兩張（各格偏移不同時用這個）</option>
+          </select>
+          <span class="unit" id="mLabA">左邊超出</span><input type="number" id="mLeft" step="0.1" value="0" style="width:62px">
+          <span class="unit" id="mLabB">上邊超出</span><input type="number" id="mTop" step="0.1" value="0" style="width:62px">
+          <span class="unit" id="mLabC">右邊超出</span><input type="number" id="mRight" step="0.1" value="0" style="width:62px">
+          <span class="unit" id="mLabD">下邊超出</span><input type="number" id="mBottom" step="0.1" value="0" style="width:62px">
+          <span class="unit">mm</span>
+          <button id="applyMeasureBtn">套用計算</button>
+        </div>
+        <span class="hint-inline" id="measureHint"></span>
+      </div>
+    </div>
+    <div class="warn" id="warnMsg">8格已自動置中。目前留白：左右 14.4mm ／ 上下 25.5mm（A4為210 x 297mm）</div>
   </div>
 
   <div class="page-wrap" id="pageWrap">
-    <div class="page" id="page"></div>
+    <div class="page" id="page"><div class="orient-mark">↖ 左上 TOP-LEFT</div><div class="ruler ruler-h" id="rulerH"><span class="ruler-label">←  用尺量這條線：應為 150.0 mm  →</span></div><div class="ruler ruler-v" id="rulerV"><span class="ruler-label">↕ 200.0 mm</span></div></div>
   </div>
 
   <div class="modal-overlay" id="modalOverlay">
     <div class="modal-box">
       <h2>調整圖片裁切 / 縮放</h2>
-      <div class="crop-preview-wrap" id="cropPreview"></div>
+      <div class="crop-preview-wrap" id="cropPreview"><img class="img-bg" style="display: none;"><img class="img-fg" style="display: none;"><div class="crop-box" style="display: none;"></div></div>
       <div class="modal-controls">
         <span style="font-size:12px;color:#c7cdd6;">縮放</span>
         <input type="range" id="modalZoomSlider" min="1" max="4" step="0.02" value="1">
@@ -239,6 +338,27 @@ const FRAME_W_MM = 92;
 const FRAME_H_MM = 60;
 const PAGE_W_MM = 210;
 const PAGE_H_MM = 297;
+
+/* ===== 列印微調（可在工具列即時調整，設定存在 localStorage）=====
+   bleed   出血：圖片往模切線外多印的量（mm），用來吸收模切公差。
+   offsetX 水平位移：整體內容左右推移（mm），負值往左。
+   offsetY 垂直位移：整體內容上下推移（mm），負值往上。
+
+   校準方式：印一張後看四邊的出血寬度。出血只有在「四邊均勻」時才有意義 ——
+   若右邊出血比左邊多，代表內容偏右，把 offsetX 調負把它推回來；上下同理。
+   四邊均勻之後，再把 bleed 降到剛好蓋過模切公差即可。 */
+/* offsetX/offsetY 的預設值＝這台印表機實測出來的偏移補償。
+   校準歷程：未補償時圖片偏右，先試 −1.2 發現補過頭（右邊被切齊、左邊多出），
+   由「右出血 = bleed + dx + offsetX = 0」反推真實偏移 dx ≈ 0.7，故取 −0.7；
+   實印後再往左收 0.1 → −0.8（左邊變多），最後往右回 0.05 定案於 −0.75。
+   垂直原本 +0.35 略偏下，收到 +0.2。
+   若換印表機或換紙，用工具列的「自動校正」重新量一次即可。
+   ADJUST_VERSION 一改，先前存在 localStorage 的舊設定就會作廢改用這裡的新預設。 */
+const ADJUST_VERSION = 5;
+const ADJUST_DEFAULTS = { bleed: 0.5, offsetX: -0.75, offsetY: 0.2, scaleX: 100, scaleY: 100, ruler: false };
+const RULER_H_MM = 150, RULER_V_MM = 200;
+const adjust = Object.assign({}, ADJUST_DEFAULTS);
+const ADJUST_KEY = 'h110-print-adjust';
 
 /* ===================== 狀態 ===================== */
 /* =====================================================
@@ -375,8 +495,20 @@ for (let i = 0; i < N; i++) {
 /* ===================== 版面（留白／間距）計算 ===================== */
 function layoutFrames() {
   const { gap, frameW, frameH } = layout;
-  document.documentElement.style.setProperty('--frame-w', frameW + 'mm');
-  document.documentElement.style.setProperty('--frame-h', frameH + 'mm');
+  const { sx, sy } = scaleFactors();
+  const CX = PAGE_W_MM / 2, CY = PAGE_H_MM / 2;
+  // 把版面座標映射到「實際要送去列印」的座標：以【紙張左上角】為錨點縮放，再加位移。
+  // 錨點刻意選左上而非中心 —— 印表機的縮放通常也以可列印區左上為基準，兩者同錨點時
+  // 縮放補償不會額外引入位移，scale 與 offset 的耦合最小（中心錨點會讓縮小把內容往下推）。
+  const mapX = v => v * sx + adjust.offsetX;
+  const mapY = v => v * sy + adjust.offsetY;
+
+  // 實際渲染的格子比「模切成品尺寸」四周各大 adjust.bleed，位置也往左上退同樣的量，
+  // 排版計算（置中、間距、留白警告）一律仍以模切尺寸為準，出血只影響繪製範圍。
+  document.documentElement.style.setProperty('--frame-w', ((frameW + 2 * adjust.bleed) * sx) + 'mm');
+  document.documentElement.style.setProperty('--frame-h', ((frameH + 2 * adjust.bleed) * sy) + 'mm');
+  document.documentElement.style.setProperty('--bleed-x', (adjust.bleed * sx) + 'mm');
+  document.documentElement.style.setProperty('--bleed-y', (adjust.bleed * sy) + 'mm');
 
   // 8格永遠整體置中於 A4 頁面（水平＋垂直），不論格子尺寸/間距怎麼調整
   const totalW = 2 * frameW + gap;
@@ -393,15 +525,32 @@ function layoutFrames() {
   ];
   for (let i = 0; i < N; i++) {
     const col = i % 2, row = Math.floor(i / 2);
-    FRAMES[i].el.style.left = colX[col] + 'mm';
-    FRAMES[i].el.style.top = rowY[row] + 'mm';
+    FRAMES[i].el.style.left = mapX(colX[col] - adjust.bleed) + 'mm';
+    FRAMES[i].el.style.top = mapY(rowY[row] - adjust.bleed) + 'mm';
   }
+
+  // 校準尺：跟內容套用同一組補償，所以補償正確時量起來就剛好是標稱長度
+  const page = document.getElementById('page');
+  page.classList.toggle('show-ruler', !!adjust.ruler);
+  const rh = document.getElementById('rulerH');
+  rh.style.width = (RULER_H_MM * sx) + 'mm';
+  rh.style.left = mapX(CX - RULER_H_MM / 2) + 'mm';
+  rh.style.top = mapY(PAGE_H_MM - 10) + 'mm';
+  const rv = document.getElementById('rulerV');
+  rv.style.height = (RULER_V_MM * sy) + 'mm';
+  rv.style.top = mapY(CY - RULER_V_MM / 2) + 'mm';
+  rv.style.left = mapX(6) + 'mm';
 
   const warn = document.getElementById('warnMsg');
   if (leftEdge < 0 || topEdge < 0) {
     warn.textContent = `⚠ 8格加起來已超出 A4 範圍（寬 ${totalW.toFixed(1)}mm / 高 ${totalH.toFixed(1)}mm，A4為 210 x 297mm），請調小格子尺寸或間距。`;
+  } else if (leftEdge - Math.abs(adjust.offsetX) < adjust.bleed || topEdge - Math.abs(adjust.offsetY) < adjust.bleed || gap < 2 * adjust.bleed) {
+    warn.textContent = `⚠ 留白或間距不足以容納出血（${adjust.bleed}mm）加位移，出血區會被頁面邊緣裁掉或與相鄰格重疊。目前留白：左右 ${leftEdge.toFixed(1)}mm ／ 上下 ${topEdge.toFixed(1)}mm，間距 ${gap}mm。`;
   } else {
-    warn.textContent = `8格已自動置中。目前留白：左右 ${leftEdge.toFixed(1)}mm ／ 上下 ${topEdge.toFixed(1)}mm（A4為210 x 297mm）`;
+    const off = (adjust.offsetX || adjust.offsetY) ? `；位移 X ${adjust.offsetX} / Y ${adjust.offsetY} mm` : '';
+    const scl = (adjust.scaleX !== 100 || adjust.scaleY !== 100) ? `；縮放 X ${adjust.scaleX}% / Y ${adjust.scaleY}%` : '';
+    const rul = adjust.ruler ? '；⚠ 校準尺會一起印出來' : '';
+    warn.textContent = `8格已自動置中。目前留白：左右 ${leftEdge.toFixed(1)}mm ／ 上下 ${topEdge.toFixed(1)}mm（A4為210 x 297mm）；四周出血 ${adjust.bleed}mm${off}${scl}${rul}`;
   }
 
   for (let i = 0; i < N; i++) renderFrame(i);
@@ -430,6 +579,138 @@ function bindSlider(sliderId, numId, key) {
 bindSlider('sliderGap', 'numGap', 'gap');
 bindSlider('sliderFrameW', 'numFrameW', 'frameW');
 bindSlider('sliderFrameH', 'numFrameH', 'frameH');
+
+/* ===================== 列印微調（出血 / 位移） ===================== */
+function saveAdjust() {
+  try { localStorage.setItem(ADJUST_KEY, JSON.stringify({ __v: ADJUST_VERSION, ...adjust })); } catch (e) {}
+}
+function loadAdjust() {
+  try {
+    const raw = localStorage.getItem(ADJUST_KEY);
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    // 版本不符＝這份檔案換了新的預設校正值，捨棄舊設定以免蓋掉新預設
+    if (o.__v !== ADJUST_VERSION) { localStorage.removeItem(ADJUST_KEY); return; }
+    for (const k of ['bleed', 'offsetX', 'offsetY', 'scaleX', 'scaleY']) {
+      if (typeof o[k] === 'number' && isFinite(o[k])) adjust[k] = o[k];
+    }
+    if (typeof o.ruler === 'boolean') adjust.ruler = o.ruler;
+  } catch (e) {}
+}
+function bindAdjust(numId, key) {
+  const num = document.getElementById(numId);
+  num.value = adjust[key];
+  num.addEventListener('input', () => {
+    let v = parseFloat(num.value);
+    if (isNaN(v)) return;
+    v = Math.max(parseFloat(num.min), Math.min(parseFloat(num.max), v));
+    adjust[key] = v;
+    saveAdjust();
+    layoutFrames();
+    if (modalIdx >= 0) { updateModeUI(); renderModalPreview(); }
+  });
+  return num;
+}
+loadAdjust();
+const ADJUST_FIELDS = {
+  numBleed: 'bleed', numOffsetX: 'offsetX', numOffsetY: 'offsetY',
+  numScaleX: 'scaleX', numScaleY: 'scaleY'
+};
+for (const [id, key] of Object.entries(ADJUST_FIELDS)) bindAdjust(id, key);
+
+const chkRuler = document.getElementById('chkRuler');
+chkRuler.checked = adjust.ruler;
+chkRuler.addEventListener('change', () => {
+  adjust.ruler = chkRuler.checked;
+  saveAdjust();
+  layoutFrames();
+});
+
+/* 由「實測四邊出血」精確反推縮放補償與位移。
+
+   把列印這一段當成一維仿射變換：紙上座標 = k × 設計座標 + t（k 是印表機縮放，t 是平移）。
+   量【左上角那格的左緣】與【右下角那格的右緣】就有兩條方程式，k 與 t 都能解出來：
+
+     設計左緣 dLo = (X0 − b)·s + o             紙上左緣 pLo = X0 − 實測左出血
+     設計右緣 dHi = (X0 + SPAN + b)·s + o      紙上右緣 pHi = X0 + SPAN + 實測右出血
+     k = (pHi − pLo) / (dHi − dLo)             t = pLo − k·dLo
+
+   要讓校正後兩緣正好落在 X0 − b 與 X0 + SPAN + b（＝四邊都剛好是目標出血），解得：
+
+     新縮放 s' = 1/k        新位移 o' = −t/k
+
+   這是精確解而非近似，一輪就到位。上下方向同理。
+
+   SPAN 取決於量測方式：
+   - 'single' 量同一格的四邊 → SPAN = 單格尺寸（W / H）。各格偏移一致（純平移）時夠用，
+     此時公式會自然解出 k≈1，縮放補償維持 100%，只給出位移。
+   - 'diag' 量左上與右下兩格 → SPAN = 整個排列的跨距（2W+gap ≈ 181mm、4H+3gap ≈ 246mm）。
+     基準距離越長，同樣的量尺誤差換算出的縮放誤差越小；單格垂直只有 54mm，
+     0.3% 的縮放偏差僅 0.16mm，會被量測誤差淹沒。 */
+function applyMeasurement(mL, mR, mT, mB, mode) {
+  const W = layout.frameW, H = layout.frameH, b = adjust.bleed;
+  const diag = mode === 'diag';
+  const SPAN_X = diag ? 2 * W + layout.gap : W;
+  const SPAN_Y = diag ? 4 * H + 3 * layout.gap : H;
+  const X0 = (PAGE_W_MM - (2 * W + layout.gap)) / 2;
+  const Y0 = (PAGE_H_MM - (4 * H + 3 * layout.gap)) / 2;
+  const r2 = v => Math.round(v * 100) / 100;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function solve(axis0, span, meaLo, meaHi, s, o) {
+    const dLo = (axis0 - b) * s + o;
+    const dHi = (axis0 + span + b) * s + o;
+    const pLo = axis0 - meaLo;
+    const pHi = axis0 + span + meaHi;
+    const k = (pHi - pLo) / (dHi - dLo);
+    if (!isFinite(k) || k <= 0) return null;
+    const t = pLo - k * dLo;
+    return { s: 1 / k, o: -t / k };
+  }
+
+  const gx = solve(X0, SPAN_X, mL, mR, adjust.scaleX / 100, adjust.offsetX);
+  const gy = solve(Y0, SPAN_Y, mT, mB, adjust.scaleY / 100, adjust.offsetY);
+  if (!gx || !gy) { showToast('量測值不合理，請重新確認'); return; }
+
+  adjust.scaleX = r2(clamp(gx.s * 100, 90, 110));
+  adjust.scaleY = r2(clamp(gy.s * 100, 90, 110));
+  adjust.offsetX = r2(clamp(gx.o, -5, 5));
+  adjust.offsetY = r2(clamp(gy.o, -5, 5));
+  for (const [id, key] of Object.entries(ADJUST_FIELDS)) document.getElementById(id).value = adjust[key];
+  saveAdjust();
+  layoutFrames();
+  showToast(`已套用：縮放 X ${adjust.scaleX}% / Y ${adjust.scaleY}%，位移 X ${adjust.offsetX} / Y ${adjust.offsetY} mm`);
+}
+const measureMode = document.getElementById('measureMode');
+function updateMeasureUI() {
+  const diag = measureMode.value === 'diag';
+  const L = { mLabA: '左邊超出', mLabB: '上邊超出', mLabC: '右邊超出', mLabD: '下邊超出' };
+  if (diag) { L.mLabA = '左上格·左'; L.mLabB = '左上格·上'; L.mLabC = '右下格·右'; L.mLabD = '右下格·下'; }
+  for (const [id, txt] of Object.entries(L)) document.getElementById(id).textContent = txt;
+  document.getElementById('measureHint').innerHTML = diag
+    ? '撕下<b>左上角</b>與<b>右下角</b>兩張，各量兩邊。基準距離拉長到水平 181mm／垂直 246mm，能同時解出縮放與位移，比量一張準 2～4.5 倍。該邊沒印滿、露出白紙就填<b>負值</b>。'
+    : '撕下任一張貼紙，量它四邊超出的寬度。適用於<b>每一格偏移量都相同</b>的情況（純平移）—— 此時算出來的縮放補償會維持 100%，只調位移。該邊沒印滿、露出白紙就填<b>負值</b>。';
+}
+measureMode.addEventListener('change', updateMeasureUI);
+updateMeasureUI();
+
+document.getElementById('applyMeasureBtn').addEventListener('click', () => {
+  const get = id => {
+    const v = parseFloat(document.getElementById(id).value);
+    return isNaN(v) ? 0 : v;
+  };
+  applyMeasurement(get('mLeft'), get('mRight'), get('mTop'), get('mBottom'), measureMode.value);
+});
+
+document.getElementById('resetAdjustBtn').addEventListener('click', () => {
+  Object.assign(adjust, ADJUST_DEFAULTS);
+  for (const [id, key] of Object.entries(ADJUST_FIELDS)) document.getElementById(id).value = adjust[key];
+  chkRuler.checked = adjust.ruler;
+  saveAdjust();
+  layoutFrames();
+  showToast(`已重置：出血 ${adjust.bleed}mm、位移 0、縮放 100%`);
+});
+
 layoutFrames();
 
 /* ===================== 圖片填滿方式切換 ===================== */
@@ -489,6 +770,17 @@ function resetFrameState(idx) {
 }
 
 /* ===================== 核心：裁切框幾何計算 ===================== */
+// 縮放補償係數（1 = 不補償）
+function scaleFactors() {
+  return { sx: adjust.scaleX / 100, sy: adjust.scaleY / 100 };
+}
+
+// 實際印出範圍（含出血＋縮放補償）的尺寸，mm。所有圖片繪製都以這組數字為座標系。
+function bleedSize() {
+  const { sx, sy } = scaleFactors();
+  return { w: (layout.frameW + 2 * adjust.bleed) * sx, h: (layout.frameH + 2 * adjust.bleed) * sy };
+}
+
 // 計算「裁切框」在旋轉後可視圖片上的大小與位置（皆為 0~1 的比例）
 function computeCropGeometry(natural, rotation, cropZoom, cropCx, cropCy) {
   const swap = (rotation % 180) !== 0;
@@ -496,7 +788,8 @@ function computeCropGeometry(natural, rotation, cropZoom, cropCx, cropCy) {
   const Hv = swap ? natural.w : natural.h; // 可視高（旋轉後）
   if (!Wv || !Hv) return { Wv: 1, Hv: 1, wFrac: 1, hFrac: 1, cx: 0.5, cy: 0.5, swap };
   const Rv = Wv / Hv;
-  const Rt = layout.frameW / layout.frameH;
+  const B = bleedSize();
+  const Rt = B.w / B.h; // 對應「實際印出範圍」而非模切尺寸
   let wFracMax, hFracMax;
   if (Rv >= Rt) { hFracMax = 1; wFracMax = Rt / Rv; }
   else { wFracMax = 1; hFracMax = Rv / Rt; }
@@ -508,47 +801,51 @@ function computeCropGeometry(natural, rotation, cropZoom, cropCx, cropCy) {
   return { Wv, Hv, wFrac, hFrac, cx, cy, swap, wFracMax, hFracMax };
 }
 
+/* 全部以 mm 為座標系，刻意「不」讀 container.clientWidth/clientHeight。
+   clientWidth 不含 border 且回傳四捨五入的整數，會讓圖片比格子小一圈；
+   而列印時 border 被移除卻不會重算，白邊就是這樣來的。改用 mm 後尺寸完全脫離
+   DOM 量測，螢幕與列印一致。container 參數保留只是為了不動呼叫端簽名。 */
 function applyToElement(container, imgFg, imgBg, st) {
   if (!st.src) { imgFg.style.display = 'none'; imgBg.style.display = 'none'; return; }
-  const Wc = container.clientWidth, Hc = container.clientHeight;
+  const B = bleedSize();
+  const Wc = B.w, Hc = B.h; // mm，含出血的實際印出範圍
   if (!Wc || !Hc) return;
 
   if (fillMode === 'cover') {
     const g = computeCropGeometry(st.natural, st.rotation, st.cropZoom, st.cropCx, st.cropCy);
     st.cropCx = g.cx; st.cropCy = g.cy; // 寫回夾限後的值
     const Dw = 1 / g.wFrac, Dh = 1 / g.hFrac;
-    const dispWpx = Wc * Dw, dispHpx = Hc * Dh;
-    const w0 = g.swap ? dispHpx : dispWpx;
-    const h0 = g.swap ? dispWpx : dispHpx;
-    const panXpx = (0.5 - g.cx) * dispWpx;
-    const panYpx = (0.5 - g.cy) * dispHpx;
+    const dispW = Wc * Dw, dispH = Hc * Dh;
+    const w0 = g.swap ? dispH : dispW;
+    const h0 = g.swap ? dispW : dispH;
+    const panX = (0.5 - g.cx) * dispW;
+    const panY = (0.5 - g.cy) * dispH;
     imgFg.style.display = 'block';
-    imgFg.style.width = w0 + 'px';
-    imgFg.style.height = h0 + 'px';
-    imgFg.style.transform = `translate(-50%,-50%) translate(${panXpx}px, ${panYpx}px) rotate(${st.rotation}deg)`;
+    imgFg.style.width = w0 + 'mm';
+    imgFg.style.height = h0 + 'mm';
+    imgFg.style.transform = `translate(-50%,-50%) translate(${panX}mm, ${panY}mm) rotate(${st.rotation}deg)`;
     imgBg.style.display = 'none';
   } else {
-    // 留白延伸模式：完整顯示圖片（不裁切），空白處用模糊延伸背景填滿
+    // 留白延伸模式：完整顯示圖片（不裁切），空白處用模糊延伸背景填滿。
+    // 前景圖 contain 在「模切尺寸」內，讓整張圖確定落在成品範圍；背景填滿含出血的範圍。
     const swap = (st.rotation % 180) !== 0;
     const iw = swap ? st.natural.h : st.natural.w;
     const ih = swap ? st.natural.w : st.natural.h;
     const scale = Math.min(layout.frameW / iw, layout.frameH / ih);
-    const dispWpx = Wc * ((iw * scale) / layout.frameW);
-    const dispHpx = Hc * ((ih * scale) / layout.frameH);
-    const w0 = swap ? dispHpx : dispWpx;
-    const h0 = swap ? dispWpx : dispHpx;
+    const dispW = iw * scale, dispH = ih * scale;
+    const w0 = swap ? dispH : dispW;
+    const h0 = swap ? dispW : dispH;
     imgFg.style.display = 'block';
-    imgFg.style.width = w0 + 'px';
-    imgFg.style.height = h0 + 'px';
+    imgFg.style.width = w0 + 'mm';
+    imgFg.style.height = h0 + 'mm';
     imgFg.style.transform = `translate(-50%,-50%) rotate(${st.rotation}deg)`;
 
-    const bscale = Math.max(layout.frameW / iw, layout.frameH / ih) * 1.18;
-    const bw = Wc * ((iw * bscale) / layout.frameW);
-    const bh = Hc * ((ih * bscale) / layout.frameH);
+    const bscale = Math.max(Wc / iw, Hc / ih) * 1.18;
+    const bw = iw * bscale, bh = ih * bscale;
     const bw0 = swap ? bh : bw, bh0 = swap ? bw : bh;
     imgBg.style.display = 'block';
-    imgBg.style.width = bw0 + 'px';
-    imgBg.style.height = bh0 + 'px';
+    imgBg.style.width = bw0 + 'mm';
+    imgBg.style.height = bh0 + 'mm';
     imgBg.style.transform = `translate(-50%,-50%) rotate(${st.rotation}deg)`;
   }
 }
@@ -617,6 +914,8 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   for (let i = 0; i < N; i++) resetFrameState(i);
 });
 document.getElementById('printBtn').addEventListener('click', () => window.print());
+// 保險：尺寸改用 mm 後理論上不需要重算，但列印前重繪一次可防止未來回歸
+window.addEventListener('beforeprint', () => { for (let i = 0; i < N; i++) renderFrame(i); });
 
 /* ===================== Crop 編輯視窗 ===================== */
 const modalOverlay = document.getElementById('modalOverlay');
@@ -635,6 +934,9 @@ modalFg.style.display = 'none';
 const cropBox = document.createElement('div');
 cropBox.className = 'crop-box';
 cropBox.style.display = 'none';
+const cutGuide = document.createElement('div');
+cutGuide.className = 'cut-guide';
+cropBox.appendChild(cutGuide);
 cropPreview.appendChild(modalBg);
 cropPreview.appendChild(modalFg);
 cropPreview.appendChild(cropBox);
@@ -671,7 +973,7 @@ function updateModeUI() {
   cropBox.style.pointerEvents = disabled ? 'none' : 'auto';
   modalHint.textContent = disabled
     ? '目前是「留白延伸」模式：會完整顯示整張圖片，不需要裁切'
-    : '拖曳藍色裁切框可移動位置；用縮放拉桿決定裁切框大小（框內範圍才會印出來）';
+    : `拖曳藍色裁切框可移動位置；用縮放拉桿決定裁切框大小。藍框＝實際印出範圍（含 ${adjust.bleed}mm 出血），橘色虛線＝模切線，線外會被裁掉。`;
 }
 
 // 顯示：整張圖片以「完整可見、不裁切」的方式置中顯示在編輯區
@@ -702,6 +1004,10 @@ function renderModalPreview() {
     cropBox.style.left = '50%';
     cropBox.style.top = '50%';
     cropBox.style.transform = `translate(-50%,-50%) translate(${offX}px, ${offY}px)`;
+    // 模切線在裁切框內側，佔比 = 出血量 / 含出血的總尺寸
+    const B = bleedSize();
+    const sf = scaleFactors();
+    cutGuide.style.inset = `${adjust.bleed * sf.sy / B.h * 100}% ${adjust.bleed * sf.sx / B.w * 100}%`;
   } else {
     cropBox.style.display = 'none';
   }
